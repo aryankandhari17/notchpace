@@ -1,12 +1,10 @@
-import PaceCore
 import SwiftUI
 
 final class NotchModel: ObservableObject {
     @Published var visible = false
-    @Published var pace: Double?
+    @Published var tilt = 0.0       // -1 slow, 0 fine, 1 too fast
     @Published var tooFast = false
     @Published var voice = 0.0      // 0 silent to 1 loud
-    @Published var limit = Rules.limit
     var notch = CGSize(width: 185, height: 32)
 }
 
@@ -31,8 +29,7 @@ struct NotchView: View {
 
     private var fast: Bool { model.visible && model.tooFast }
 
-    /// -1 is fully slow, 0 is on track, 1 is too fast.
-    private var tilt: Double { model.pace.map { Rules.tilt($0, limit: model.limit) } ?? 0 }
+    private var tilt: Double { model.tilt }
 
     /// Sage green while on track, blending to red when fast and to dark blue when slow.
     private var color: Color {

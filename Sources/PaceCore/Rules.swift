@@ -1,17 +1,21 @@
-/// Pace rules, in words per minute. Sources are in README.md.
-public enum Rules {
-    /// Common guidance for a clear presentation.
-    public static let onTrack = 120.0...150.0
-    /// Top of the comfortable listening range.
-    public static let limit = 160.0
-    /// Normal variation. Within this much of a rule, nothing changes.
+/// An acceptable speaking pace, in words per minute, pauses included. Sources are in README.md.
+public struct PaceRange: Equatable {
+    public let name: String
+    public let low: Double, high: Double
+
+    /// Normal variation, always added on both sides. Nothing changes inside it.
     public static let tolerance = 10.0
 
-    /// -1 slow, 0 on track, 1 too fast. Stays at 0 anywhere inside the rules plus the tolerance.
-    public static func tilt(_ pace: Double, limit: Double) -> Double {
-        let low = onTrack.lowerBound - tolerance
-        if pace > limit { return min((pace - limit) / tolerance, 1) }
-        if pace < low { return max((pace - low) / (2 * tolerance), -1) }
-        return 0
-    }
+    /// The choices are fixed. Only which one is used can change.
+    public static let all = [
+        PaceRange(name: "Narrow", low: 120, high: 150),
+        PaceRange(name: "Standard", low: 120, high: 170),
+        PaceRange(name: "Wide", low: 120, high: 185),
+    ]
+    public static let standard = all[1]
+
+    public static func named(_ name: String?) -> PaceRange { all.first { $0.name == name } ?? standard }
+
+    func isFast(_ pace: Double) -> Bool { pace > high + Self.tolerance }
+    func isSlow(_ pace: Double) -> Bool { pace < low - Self.tolerance }
 }

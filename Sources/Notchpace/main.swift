@@ -21,14 +21,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { defaults.bool(forKey: "ignoreOthers") }
         set { defaults.set(newValue, forKey: "ignoreOthers") }
     }
-    private var limit: Double {
-        get { defaults.double(forKey: "limit") }
-        set { defaults.set(newValue, forKey: "limit") }
+    private var range: PaceRange {
+        get { .named(defaults.string(forKey: "range")) }
+        set { defaults.set(newValue.name, forKey: "range") }
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        defaults.register(defaults: ["auto": true, "limit": Rules.limit, "ignoreOthers": true])
-        model.limit = limit
+        defaults.register(defaults: ["auto": true, "ignoreOthers": true])
         listener.ignoreOthers = ignoreOthers
         window = NotchWindow(model: model)
         window.orderFrontRegardless()
@@ -42,8 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         listener.onReading = { [weak self] r in
             guard let self, !self.previewing else { return }
             // Redraw only on a visible change; readings arrive about 20 times a second.
-            let pace = r.pace.map { $0.rounded() }
-            if self.model.pace != pace { self.model.pace = pace }
+            let tilt = (r.tilt * 50).rounded() / 50
+            if self.model.tilt != tilt { self.model.tilt = tilt }
             if self.model.tooFast != r.tooFast { self.model.tooFast = r.tooFast }
             let voice = (r.voice * 25).rounded() / 25
             if self.model.voice != voice { self.model.voice = voice }
@@ -57,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Test hook: --file <recording> runs a recording instead of the mic.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--file"), args.count > i + 1 {
-            do { try listener.startFile(URL(fileURLWithPath: args[i + 1]), limit: limit) }
+            do { try listener.startFile(URL(fileURLWithPath: args[i + 1]), range: range) }
             catch { NSLog("Could not open test file: \(error)") }
             showState()
             return
@@ -78,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func sync() {
         let wanted = manual || (auto && !CallWatcher.appsUsingMic().isEmpty)
         if !wanted { problem = nil }
-        if wanted, !listener.running, problem == nil { listener.start(limit: limit) }
+        if wanted, !listener.running, problem == nil { listener.start(range: range) }
         if !wanted, listener.running { listener.stop() }
         showState()
     }
@@ -86,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showState() {
         let on = listener.running || previewing
         if model.visible != on { model.visible = on }
-        if !on { model.pace = nil; model.tooFast = false; model.voice = 0 }
+        if !on { model.tilt = 0; model.tooFast = false; model.voice = 0 }
         updateIcon()
     }
 
@@ -106,16 +105,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, "Listen Automatically During Calls", #selector(toggleAuto), on: auto)
         add(menu, "Ignore Other People's Voices", #selector(toggleOthers), on: ignoreOthers)
         menu.addItem(.separator())
-        let speeds = NSMenu()
-        for (name, value) in [("Strict (150 words a minute)", 150.0), ("Recommended (160)", 160), ("Relaxed (180)", 180)] {
-            let item = NSMenuItem(title: name, action: #selector(setLimit), keyEquivalent: "")
+        let ranges = NSMenu()
+        for (i, choice) in PaceRange.all.enumerated() {
+            let title = "\(choice.name): \(Int(choice.low)) to \(Int(choice.high)) words a minute"
+            let item = NSMenuItem(title: title, action: #selector(setRange), keyEquivalent: "")
             item.target = self
-            item.tag = Int(value)
-            item.state = limit == value ? .on : .off
-            speeds.addItem(item)
+            item.tag = i
+            item.state = range == choice ? .on : .off
+            ranges.addItem(item)
         }
-        let parent = menu.addItem(withTitle: "Tell Me to Slow Down", action: nil, keyEquivalent: "")
-        parent.submenu = speeds
+        let parent = menu.addItem(withTitle: "Acceptable Range", action: nil, keyEquivalent: "")
+        parent.submenu = ranges
         add(menu, "Preview", #selector(preview))
         add(menu, "Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
@@ -135,9 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         listener.ignoreOthers = ignoreOthers
         if listener.running { listener.stop(); sync() }
     }
-    @objc private func setLimit(_ item: NSMenuItem) {
-        limit = Double(item.tag)
-        model.limit = limit
+    @objc private func setRange(_ item: NSMenuItem) {
+        range = PaceRange.all[item.tag]
         if listener.running { listener.stop(); sync() }
     }
     @objc private func toggleLogin() {
@@ -155,9 +154,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !previewing else { return }
         previewing = true
         showState()
-        let steps: [(Double, Double, Bool)] = [(0.8, 135, false), (2.5, 92, false), (5, 135, false), (6.5, 165, false), (8, 175, true), (12, 135, false)]
-        for (delay, pace, fast) in steps {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.model.pace = pace; self.model.tooFast = fast }
+        let steps: [(Double, Double, Bool)] = [(0.8, 0, false), (2.5, -1, false), (5, 0, false), (6.5, 0.5, false), (8, 1, true), (12, 0, false)]
+        for (delay, tilt, fast) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.model.tilt = tilt; self.model.tooFast = fast }
         }
         // A stand-in voice, so the glow moves the way it does when you talk.
         let start = Date()

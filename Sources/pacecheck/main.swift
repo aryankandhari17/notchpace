@@ -6,12 +6,13 @@ let args = CommandLine.arguments
 guard args.count > 1 else { print("usage: pacecheck <audio file> [word count] [others file]"); exit(1) }
 let file = try AVAudioFile(forReading: URL(fileURLWithPath: args[1]))
 let detector = PaceDetector(sampleRate: file.processingFormat.sampleRate)
-let coach = Coach(limit: Rules.limit)
+let coach = Coach(range: .named(ProcessInfo.processInfo.environment["RANGE"]))
 let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1024)!
 let othersFile = args.count > 3 ? try AVAudioFile(forReading: URL(fileURLWithPath: args[3])) : nil
 let gate = SpeakerGate()
 var skipped = 0.0
 var pulse = VoicePulse(), pulses: [Double] = []
+var mostRed = 0.0
 var firstCue: Double?, cueTime = 0.0, before = 0.0
 while file.framePosition < file.length {
     try file.read(into: buffer, frameCount: 1024)
@@ -28,6 +29,7 @@ while file.framePosition < file.length {
     pulse.update(detector.silence < 0.1 ? detector.voice : 0, duration: duration)
     pulses.append(pulse.value)
     coach.update(time: detector.time, pace: detector.wordsPerMinute, silence: detector.silence)
+    mostRed = max(mostRed, coach.tilt)
     if coach.tooFast { cueTime += detector.time - before; if firstCue == nil { firstCue = detector.time } }
     before = detector.time
 }
@@ -37,6 +39,7 @@ if args.count > 2, let words = Double(args[2]) { line += String(format: ", real 
 line += String(format: " | cue up %.0f%% of the time", cueTime / detector.time * 100)
 if let firstCue { line += String(format: ", first at %.1fs", firstCue) }
 if othersFile != nil { line += String(format: " | treated as others %.0f%%", skipped / detector.time * 100) }
+line += String(format: " | reddest %.0f%%", mostRed * 100)
 pulses.sort()
 line += String(format: " | pulse low %.2f, typical %.2f, high %.2f", pulses[pulses.count / 20], pulses[pulses.count / 2], pulses[pulses.count * 19 / 20])
 print(line)
