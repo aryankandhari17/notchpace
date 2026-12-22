@@ -8,12 +8,12 @@ public final class Coach {
 
     public init(limit: Double) { self.limit = limit }
 
-    /// Stays up at least 3 seconds, and clears once clearly under the limit or on a real pause.
+    /// Shows only past the limit plus the tolerance. Stays up at least 3 seconds, and clears at the limit or on a real pause.
     public func update(time: Double, pace: Double?, silence: Double) {
         if tooFast {
-            let calm = silence > 1.2 || (pace ?? 0) < limit - 10
+            let calm = silence > 1.2 || (pace ?? 0) < limit
             if time - since >= 3, calm { tooFast = false; since = time }
-        } else if let pace, pace > limit, silence < 0.5, since == 0 || time - since >= 4 {
+        } else if let pace, pace > limit + Rules.tolerance, silence < 0.5, since == 0 || time - since >= 4 {
             tooFast = true
             since = time
         }

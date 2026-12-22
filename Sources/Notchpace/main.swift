@@ -1,9 +1,8 @@
 import AppKit
 import PaceCore
 import ServiceManagement
-import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = NotchModel()
     private let listener = Listener()
     private var window: NotchWindow!
@@ -12,13 +11,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var problem: String?
     private var manual = false
     private var previewing = false
-    private var tuning = false      // Glow Settings is open
-    private var settingsWindow: NSWindow?
     private let defaults = UserDefaults.standard
 
     private var auto: Bool {
         get { defaults.bool(forKey: "auto") }
         set { defaults.set(newValue, forKey: "auto") }
+    }
+    private var ignoreOthers: Bool {
+        get { defaults.bool(forKey: "ignoreOthers") }
+        set { defaults.set(newValue, forKey: "ignoreOthers") }
     }
     private var limit: Double {
         get { defaults.double(forKey: "limit") }
@@ -26,8 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        defaults.register(defaults: ["auto": true, "limit": Rules.limit])
+        defaults.register(defaults: ["auto": true, "limit": Rules.limit, "ignoreOthers": true])
         model.limit = limit
+        listener.ignoreOthers = ignoreOthers
         window = NotchWindow(model: model)
         window.orderFrontRegardless()
 
@@ -38,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         updateIcon()
 
         listener.onReading = { [weak self] r in
-            guard let self, !self.previewing, !self.tuning else { return }
+            guard let self, !self.previewing else { return }
             // Redraw only on a visible change; readings arrive about 20 times a second.
             let pace = r.pace.map { $0.rounded() }
             if self.model.pace != pace { self.model.pace = pace }
@@ -60,6 +62,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             showState()
             return
         }
+        // Test hook: --others prints how loud the Mac's own sound is, then quits.
+        if args.contains("--others") {
+            let others = OthersAudio()
+            print("started:", others.start())
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in print("\(Int(others.level)) dB, \(others.slices) slices"); fflush(stdout) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { others.stop(); print("stopped"); exit(0) }
+            return
+        }
         watch = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.sync() }
         sync()
     }
@@ -74,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func showState() {
-        let on = listener.running || previewing || tuning
+        let on = listener.running || previewing
         if model.visible != on { model.visible = on }
         if !on { model.pace = nil; model.tooFast = false; model.voice = 0 }
         updateIcon()
@@ -94,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(.separator())
         add(menu, "Listen Now", #selector(toggleManual), on: manual)
         add(menu, "Listen Automatically During Calls", #selector(toggleAuto), on: auto)
+        add(menu, "Ignore Other People's Voices", #selector(toggleOthers), on: ignoreOthers)
         menu.addItem(.separator())
         let speeds = NSMenu()
         for (name, value) in [("Strict (150 words a minute)", 150.0), ("Recommended (160)", 160), ("Relaxed (180)", 180)] {
@@ -106,7 +117,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let parent = menu.addItem(withTitle: "Tell Me to Slow Down", action: nil, keyEquivalent: "")
         parent.submenu = speeds
         add(menu, "Preview", #selector(preview))
-        add(menu, "Glow Settings…", #selector(openGlowSettings))
         add(menu, "Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Notchpace", action: #selector(NSApplication.terminate), keyEquivalent: "q")
@@ -120,6 +130,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func toggleManual() { manual.toggle(); problem = nil; sync() }
     @objc private func toggleAuto() { auto.toggle(); problem = nil; sync() }
+    @objc private func toggleOthers() {
+        ignoreOthers.toggle()
+        listener.ignoreOthers = ignoreOthers
+        if listener.running { listener.stop(); sync() }
+    }
     @objc private func setLimit(_ item: NSMenuItem) {
         limit = Double(item.tag)
         model.limit = limit
@@ -135,38 +150,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
     }
 
-    /// Shows the glow while its settings window is open, driven by the window's test slider.
-    @objc private func openGlowSettings() {
-        if settingsWindow == nil {
-            let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = "Glow Settings"
-            window.isReleasedWhenClosed = false
-            window.contentViewController = NSHostingController(rootView: GlowSettingsView(model: model))
-            window.delegate = self
-            window.center()
-            settingsWindow = window
-        }
-        tuning = true
-        model.voice = 0.6
-        model.pace = 135
-        model.tooFast = false
-        showState()
-        NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        tuning = false
-        if !listener.running { model.pace = nil; model.tooFast = false; model.voice = 0 }
-        showState()
-    }
-
     /// Walks through on track, slow, drifting, too fast, and back.
     @objc private func preview() {
-        guard !previewing, !tuning else { return }
+        guard !previewing else { return }
         previewing = true
         showState()
-        let steps: [(Double, Double, Bool)] = [(0.8, 135, false), (2.5, 110, false), (5, 135, false), (6.5, 152, false), (8, 170, true), (12, 135, false)]
+        let steps: [(Double, Double, Bool)] = [(0.8, 135, false), (2.5, 92, false), (5, 135, false), (6.5, 165, false), (8, 175, true), (12, 135, false)]
         for (delay, pace, fast) in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.model.pace = pace; self.model.tooFast = fast }
         }
@@ -174,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let start = Date()
         let voice = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { _ in
             let t = Date().timeIntervalSince(start)
-            self.model.voice = max(0, 0.5 + 0.35 * sin(t * 9) + 0.2 * sin(t * 23))
+            self.model.voice = min(max(0, 0.5 + 0.35 * sin(t * 9) + 0.2 * sin(t * 23)), VoicePulse.strength)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 14) { voice.invalidate(); self.previewing = false; self.showState() }
     }

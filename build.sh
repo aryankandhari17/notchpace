@@ -20,6 +20,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.2</string>
 <key>LSUIElement</key><true/>
+<key>NSAudioCaptureUsageDescription</key><string>Notchpace checks when other people on a call are talking, so it only measures you. Only the loudness is used. Nothing is saved.</string>
 <key>NSMicrophoneUsageDescription</key><string>Notchpace measures how fast you speak. Audio stays on this Mac and is never saved.</string>
 </dict></plist>
 P

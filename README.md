@@ -7,7 +7,7 @@ The bottom of the MacBook notch glows and breathes with your voice during calls.
 - It starts by itself when another app uses the microphone (Zoom, Teams, Meet in a browser, FaceTime). Turn this off in the menu bar menu.
 - **Listen Now** starts it by hand.
 - **Preview** shows every state without the mic.
-- **Glow Settings…** opens sliders for the glow, the balloon and the "Slow down" font. Changes show at once and are remembered.
+- **Ignore Other People's Voices** measures only you on a call. It needs the System Audio Recording permission, and uses only the loudness.
 
 On track, the whole edge glows sage green. As you speed up, the glow swells into the right corner like a balloon and turns red. Slow does the same in the left corner, in dark blue.
 
@@ -15,10 +15,12 @@ On track, the whole edge glows sage green. As you speed up, the glow swells into
 
 | Pace, pauses included | What you see |
 |---|---|
-| 120 to 150 words a minute | Sage green glow along the whole edge |
-| Under 120 | Glow swells in the left corner, dark blue |
-| 150 to 160 | Glow swells in the right corner, red |
-| Over 160 | "Slow down" |
+| 110 to 160 words a minute | Sage green glow along the whole edge |
+| Under 110 | Glow swells in the left corner, dark blue |
+| 160 to 170 | Glow swells in the right corner, turning red |
+| Over 170 | "Slow down" |
+
+The rules are 120 to 150 on track and 160 as the limit. Everything has 10 words of slack, because small changes are normal: [listeners need about a 5% change in tempo to notice it](https://cspeech.ucd.ie/rppw/rppw10/quene/abstract.html), about 7 words a minute at this pace.
 
 - [Adobe's presentation guide](https://www.adobe.com/uk/express/learn/blog/how-many-words-for-a-presentation) and similar guides put a clear presentation at about 120 to 150.
 - [University of Melbourne](https://students.unimelb.edu.au/academic-skills/resources/communicating-in-class/presentations/speaking-clearly) puts comfortable listening at about 150 to 160.
@@ -35,7 +37,7 @@ These figures came from search summaries of those pages. They are common guidanc
 ## Limits
 
 - Pace is an estimate from counting syllables, calibrated on synthetic voices.
-- Use headphones. Otherwise other people's voices from your speakers count as yours.
+- It tells you apart from people on the call, not from people in the same room. Music counts as other people. Talking quietly over someone may be missed.
 - Audio is measured in memory and dropped. Nothing is recorded, transcribed or sent.
 
 ## Build

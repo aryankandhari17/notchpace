@@ -68,6 +68,15 @@ public final class PaceDetector {
         }
     }
 
+    /// Lets time pass without listening, while someone else is talking. Counts as a pause.
+    public func skip(_ seconds: Double) {
+        time += seconds
+        rising = false
+        valley = level
+        energy = 0
+        filled = 0
+    }
+
     private func frame(_ raw: Double) {
         time += hopSeconds
         frames += 1

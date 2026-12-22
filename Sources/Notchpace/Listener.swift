@@ -11,6 +11,8 @@ final class Listener {
     private var engine: AVAudioEngine?
     private var observer: NSObjectProtocol?
     private var fileTimer: Timer?
+    private let others = OthersAudio()
+    var ignoreOthers = true
 
     func start(limit: Double) {
         guard !running else { return }
@@ -18,7 +20,10 @@ final class Listener {
         AVCaptureDevice.requestAccess(for: .audio) { ok in
             DispatchQueue.main.async {
                 guard self.running else { return }
-                if ok { self.startEngine(limit) }
+                if ok {
+                    if self.ignoreOthers { self.others.start() }
+                    self.startEngine(limit)
+                }
                 else { self.stop(); self.onProblem?("Microphone is off for Notchpace") }
             }
         }
@@ -29,6 +34,7 @@ final class Listener {
         tearDown()
         fileTimer?.invalidate()
         fileTimer = nil
+        others.stop()
     }
 
     private func tearDown() {
@@ -77,13 +83,17 @@ final class Listener {
     private func processor(limit: Double, sampleRate: Double) -> (AVAudioPCMBuffer) -> Void {
         let detector = PaceDetector(sampleRate: sampleRate)
         let coach = Coach(limit: limit)
-        var voice = 0.0     // rises fast, falls slowly, so the glow breathes instead of flickering
+        let gate = SpeakerGate(), others = self.others
+        var pulse = VoicePulse()
         return { [weak self] buffer in
             guard let data = buffer.floatChannelData?[0] else { return }
-            detector.process(UnsafeBufferPointer(start: data, count: Int(buffer.frameLength)))
+            let samples = UnsafeBufferPointer(start: data, count: Int(buffer.frameLength))
+            let duration = Double(samples.count) / sampleRate
+            let you = gate.isYou(mic: SpeakerGate.decibels(samples), others: others.level, duration: duration)
+            if you { detector.process(samples) } else { detector.skip(duration) }
             coach.update(time: detector.time, pace: detector.wordsPerMinute, silence: detector.silence)
-            voice += (detector.voice - voice) * (detector.voice > voice ? 0.6 : 0.15)
-            let reading = Reading(pace: detector.wordsPerMinute, tooFast: coach.tooFast, voice: voice)
+            pulse.update(you ? detector.voice : 0, duration: duration)
+            let reading = Reading(pace: detector.wordsPerMinute, tooFast: coach.tooFast, voice: pulse.value)
             DispatchQueue.main.async { if self?.running == true { self?.onReading?(reading) } }
         }
     }
