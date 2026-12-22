@@ -5,7 +5,8 @@ import Foundation
 public final class PaceDetector {
     /// Detected syllables per word, calibrated on synthetic voices reading a known text.
     public static let syllablesPerWord = 1.3
-    static let window = 8.0         // seconds of recent talk that set the pace
+    static let window = 20.0        // seconds of recent talk that set the pace; shorter ones swing on steady speech
+    static let warmUp = 10.0        // seconds of talk before judging at all
     static let resetAfter = 3.0     // a silence this long starts a fresh window
     static let dip = 2.0            // dB drop that separates two syllables
 
@@ -50,7 +51,7 @@ public final class PaceDetector {
         guard silence < Self.resetAfter else { return nil }
         let start = max(stretchStart, time - Self.window)
         let span = time - start
-        guard span >= 5 else { return nil }
+        guard span >= Self.warmUp else { return nil }
         let count = Double(syllables.filter { $0 >= start }.count)
         return count / span * 60 / Self.syllablesPerWord
     }

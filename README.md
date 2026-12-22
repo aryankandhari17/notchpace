@@ -22,6 +22,11 @@ On track, the whole edge glows sage green. As you speed up, the glow swells into
 
 The rules are 120 to 150 on track and 160 as the limit. Everything has 10 words of slack, because small changes are normal: [listeners need about a 5% change in tempo to notice it](https://cspeech.ucd.ie/rppw/rppw10/quene/abstract.html), about 7 words a minute at this pace.
 
+One fast sentence is normal, so it does not react to that:
+
+- Pace is averaged over your last 20 seconds of talk, and the first 10 seconds are never judged. [Miller, Grosjean and Lomanto (1984)](https://www.degruyterbrill.com/document/doi/10.1159/000261728/html) found pace varies a lot even within one sentence, and [a study of read speech](https://revistas.gel.org.br/rg/article/view/1810) found it takes about 9 seconds to settle. Spontaneous speech takes longer.
+- "Slow down" needs 4 seconds over the limit, then rests for 15 seconds before it can show again.
+
 - [Adobe's presentation guide](https://www.adobe.com/uk/express/learn/blog/how-many-words-for-a-presentation) and similar guides put a clear presentation at about 120 to 150.
 - [University of Melbourne](https://students.unimelb.edu.au/academic-skills/resources/communicating-in-class/presentations/speaking-clearly) puts comfortable listening at about 150 to 160.
 - Pauses count in your favour. [A 2022 study](https://pmc.ncbi.nlm.nih.gov/articles/PMC8874014) found longer pauses make speech sound slower, and suggests about 0.6 seconds as a training target.
