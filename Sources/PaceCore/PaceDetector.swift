@@ -5,8 +5,11 @@ import Foundation
 public final class PaceDetector {
     /// Detected syllables per word, calibrated on synthetic voices reading a known text.
     public static let syllablesPerWord = 1.3
-    static let window = 20.0        // seconds of recent talk that set the pace; shorter ones swing on steady speech
-    static let warmUp = 10.0        // seconds of talk before judging at all
+    static let window = 20.0        // seconds of talk behind the steady reading
+    static let warmUp = 10.0        // seconds of talk it needs first
+    static let recentWindow = 4.0   // seconds behind the quick reading, which notices a rush early
+    static let recentWarmUp = 2.0
+    static let latestWindow = 2.0   // seconds behind the reading that notices you easing off
     static let resetAfter = 3.0     // a silence this long starts a fresh window
     static let dip = 2.0            // dB drop that separates two syllables
 
@@ -18,7 +21,7 @@ public final class PaceDetector {
     private var filled = 0
     private var smooth: [Double] = []
     private var history: [Double] = []
-    private var floorDB = -60.0
+    public private(set) var floorDB = -60.0
     private var frames = 0
 
     private var rising = false
@@ -46,12 +49,20 @@ public final class PaceDetector {
     /// Seconds since the voice was last heard.
     public var silence: Double { time - lastVoice }
 
-    /// Words per minute over recent talk, pauses included. Nil until there is enough to judge.
-    public var wordsPerMinute: Double? {
+    /// Steady words per minute, pauses included. Nil until there is enough to judge.
+    public var wordsPerMinute: Double? { pace(over: Self.window, after: Self.warmUp) }
+
+    /// The same over the last few seconds. Quicker, but it swings more.
+    public var recentWordsPerMinute: Double? { pace(over: Self.recentWindow, after: Self.recentWarmUp) }
+
+    /// Just the last moments. Only good for telling that a rush is over.
+    public var latestWordsPerMinute: Double? { pace(over: Self.latestWindow, after: Self.latestWindow) }
+
+    private func pace(over window: Double, after warmUp: Double) -> Double? {
         guard silence < Self.resetAfter else { return nil }
-        let start = max(stretchStart, time - Self.window)
+        let start = max(stretchStart, time - window)
         let span = time - start
-        guard span >= Self.warmUp else { return nil }
+        guard span >= warmUp else { return nil }
         let count = Double(syllables.filter { $0 >= start }.count)
         return count / span * 60 / Self.syllablesPerWord
     }

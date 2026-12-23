@@ -32,7 +32,7 @@ final class NotchWindow: NSPanel {
         } else {
             model.notch = CGSize(width: 185, height: 8)
         }
-        let size = CGSize(width: 480, height: 190)
+        let size = CGSize(width: 760, height: 300)
         setFrame(CGRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
                         width: size.width, height: size.height), display: true)
     }

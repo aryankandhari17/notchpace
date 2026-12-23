@@ -12,7 +12,7 @@ let othersFile = args.count > 3 ? try AVAudioFile(forReading: URL(fileURLWithPat
 let gate = SpeakerGate()
 var skipped = 0.0
 var pulse = VoicePulse(), pulses: [Double] = []
-var mostRed = 0.0
+var mostRed = 0.0, biggest = 0.0
 var firstCue: Double?, cueTime = 0.0, before = 0.0
 while file.framePosition < file.length {
     try file.read(into: buffer, frameCount: 1024)
@@ -28,8 +28,10 @@ while file.framePosition < file.length {
     else { detector.skip(duration); skipped += duration }
     pulse.update(detector.silence < 0.1 ? detector.voice : 0, duration: duration)
     pulses.append(pulse.value)
-    coach.update(time: detector.time, pace: detector.wordsPerMinute, silence: detector.silence)
+    coach.update(time: detector.time, recent: detector.recentWordsPerMinute,
+                         latest: detector.latestWordsPerMinute, steady: detector.wordsPerMinute, silence: detector.silence)
     mostRed = max(mostRed, coach.tilt)
+    biggest = max(biggest, coach.surge)
     if coach.tooFast { cueTime += detector.time - before; if firstCue == nil { firstCue = detector.time } }
     before = detector.time
 }
@@ -39,7 +41,7 @@ if args.count > 2, let words = Double(args[2]) { line += String(format: ", real 
 line += String(format: " | cue up %.0f%% of the time", cueTime / detector.time * 100)
 if let firstCue { line += String(format: ", first at %.1fs", firstCue) }
 if othersFile != nil { line += String(format: " | treated as others %.0f%%", skipped / detector.time * 100) }
-line += String(format: " | reddest %.0f%%", mostRed * 100)
+line += String(format: " | reddest %.0f%%, grown %.0f%%", mostRed * 100, biggest * 100)
 pulses.sort()
 line += String(format: " | pulse low %.2f, typical %.2f, high %.2f", pulses[pulses.count / 20], pulses[pulses.count / 2], pulses[pulses.count * 19 / 20])
 print(line)

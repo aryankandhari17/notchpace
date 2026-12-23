@@ -3,7 +3,7 @@ import PaceCore
 
 /// Mic (or a test recording) in, pace out. Audio is measured and dropped, never stored.
 final class Listener {
-    struct Reading { var tilt: Double; var tooFast: Bool; var voice: Double }
+    struct Reading { var tilt: Double; var surge: Double; var tooFast: Bool; var voice: Double }
     var onReading: ((Reading) -> Void)?
     var onProblem: ((String) -> Void)?
     private(set) var running = false
@@ -85,15 +85,29 @@ final class Listener {
         let coach = Coach(range: range)
         let gate = SpeakerGate(), others = self.others
         var pulse = VoicePulse()
+        let logging = CommandLine.arguments.contains("--log")    // test hook: numbers only, twice a second
+        var nextLog = 0.0, micPeak = -120.0, youShare = 0.0, slices = 0.0
         return { [weak self] buffer in
             guard let data = buffer.floatChannelData?[0] else { return }
             let samples = UnsafeBufferPointer(start: data, count: Int(buffer.frameLength))
             let duration = Double(samples.count) / sampleRate
-            let you = gate.isYou(mic: SpeakerGate.decibels(samples), others: others.level, duration: duration)
+            let micLevel = SpeakerGate.decibels(samples), othersLevel = others.level
+            let you = gate.isYou(mic: micLevel, others: othersLevel, duration: duration)
             if you { detector.process(samples) } else { detector.skip(duration) }
-            coach.update(time: detector.time, pace: detector.wordsPerMinute, silence: detector.silence)
+            coach.update(time: detector.time, recent: detector.recentWordsPerMinute,
+                         latest: detector.latestWordsPerMinute, steady: detector.wordsPerMinute, silence: detector.silence)
             pulse.update(you ? detector.voice : 0, duration: duration)
-            let reading = Reading(tilt: coach.tilt, tooFast: coach.tooFast, voice: pulse.value)
+            if logging {
+                micPeak = max(micPeak, micLevel); slices += 1; youShare += you ? 1 : 0
+                if detector.time >= nextLog {
+                    print(String(format: "%.1fs mic %.0f others %.0f you %.0f%% band %.0f floor %.0f | recent %.0f latest %.0f steady %.0f | red %.2f +%.2f",
+                                 detector.time, micPeak, othersLevel, youShare / slices * 100, detector.level, detector.floorDB,
+                                 detector.recentWordsPerMinute ?? -1, detector.latestWordsPerMinute ?? -1, detector.wordsPerMinute ?? -1, coach.tilt, coach.surge))
+                    fflush(stdout)
+                    nextLog = detector.time + 0.5; micPeak = -120; youShare = 0; slices = 0
+                }
+            }
+            let reading = Reading(tilt: coach.tilt, surge: coach.surge, tooFast: coach.tooFast, voice: pulse.value)
             DispatchQueue.main.async { if self?.running == true { self?.onReading?(reading) } }
         }
     }

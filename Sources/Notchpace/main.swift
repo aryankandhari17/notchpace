@@ -43,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Redraw only on a visible change; readings arrive about 20 times a second.
             let tilt = (r.tilt * 50).rounded() / 50
             if self.model.tilt != tilt { self.model.tilt = tilt }
+            let surge = (r.surge * 50).rounded() / 50
+            if self.model.surge != surge { self.model.surge = surge }
             if self.model.tooFast != r.tooFast { self.model.tooFast = r.tooFast }
             let voice = (r.voice * 25).rounded() / 25
             if self.model.voice != voice { self.model.voice = voice }
@@ -85,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showState() {
         let on = listener.running || previewing
         if model.visible != on { model.visible = on }
-        if !on { model.tilt = 0; model.tooFast = false; model.voice = 0 }
+        if !on { model.tilt = 0; model.surge = 0; model.tooFast = false; model.voice = 0 }
         updateIcon()
     }
 
@@ -154,9 +156,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !previewing else { return }
         previewing = true
         showState()
-        let steps: [(Double, Double, Bool)] = [(0.8, 0, false), (2.5, -1, false), (5, 0, false), (6.5, 0.5, false), (8, 1, true), (12, 0, false)]
-        for (delay, tilt, fast) in steps {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.model.tilt = tilt; self.model.tooFast = fast }
+        typealias Step = (Double, Double, Double, Bool)     // seconds, tilt, surge, text
+        var steps: [Step] = [(0.8, 0, 0, false), (2.5, -1, 0, false), (5, 0, 0, false), (6.5, 0.5, 0, false), (7.5, 1, 0, true)]
+        for i in 1...30 {       // keeps rushing
+            let part = Double(i) / 30
+            steps.append((7.5 + part * 4.5, 1, part, true))
+        }
+        for i in 1...15 {       // eases off
+            let left = 1 - Double(i) / 15
+            steps.append((15.75 - left * 2.25, left, left, left > 0.7))
+        }
+        for (delay, tilt, surge, fast) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.model.tilt = tilt; self.model.surge = surge; self.model.tooFast = fast }
         }
         // A stand-in voice, so the glow moves the way it does when you talk.
         let start = Date()
@@ -164,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let t = Date().timeIntervalSince(start)
             self.model.voice = min(max(0, 0.5 + 0.35 * sin(t * 9) + 0.2 * sin(t * 23)), VoicePulse.strength)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 14) { voice.invalidate(); self.previewing = false; self.showState() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 17) { voice.invalidate(); self.previewing = false; self.showState() }
     }
 }
 
